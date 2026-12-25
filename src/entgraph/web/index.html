@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>soc-entity-graph</title>
+<script src="/static/d3.min.js"></script>
+<style>
+:root{
+  --bg:#0f141b; --panel:#161d27; --panel2:#1c2531; --line:#2a3544; --ink:#e6ebf2; --mute:#8b98aa;
+  --accent:#f2a93b; --alert:#6ea8fe; --high:#ff6b6b; --medium:#c9b458; --low:#7fd1a8; --hub:#59616d;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:20px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.2px}
+header h1 span{color:var(--accent)}
+.stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute)}
+.stats b{color:var(--ink);font-weight:600}
+.metric{padding:2px 8px;border:1px solid var(--line);border-radius:10px;color:var(--mute)}
+.metric b{color:var(--accent)}
+main{display:grid;grid-template-columns:310px 1fr 380px;height:calc(100% - 49px)}
+aside,section.detail{background:var(--panel);overflow:auto}
+aside{border-right:1px solid var(--line)}
+section.detail{border-left:1px solid var(--line);padding:14px 16px}
+.box{padding:12px 14px;border-bottom:1px solid var(--line)}
+.box h2,.detail h2{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);margin:0 0 8px;font-weight:600}
+label.row{display:grid;grid-template-columns:118px 1fr 44px;align-items:center;gap:8px;margin:6px 0;color:var(--mute)}
+label.row output{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,input[type=number]{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.toggle{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--mute)}
+.inc{padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.inc:hover{background:var(--panel2)}
+.inc.sel{background:#253043;box-shadow:inset 3px 0 0 var(--accent)}
+.inc .top{display:flex;justify-content:space-between}
+.inc .id{font-weight:600}
+.inc .n{color:var(--accent);font-variant-numeric:tabular-nums}
+.inc .sub{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sev{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.graph{position:relative;overflow:hidden}
+.graph svg{width:100%;height:100%;display:block}
+.legend{position:absolute;left:14px;bottom:12px;display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:12px;background:rgba(15,20,27,.85);padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);text-align:center;padding:40px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{background:var(--panel2);color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+.tabs button.on{color:var(--ink);border-color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:12px}
+td,th{border-bottom:1px solid var(--line);padding:4px 4px;text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:500}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:3px 10px;margin-bottom:12px}
+.kv div:nth-child(odd){color:var(--mute)}
+code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+pre{background:var(--panel2);padding:10px;border-radius:8px;overflow:auto;font-size:11px;max-height:320px}
+.chip{display:inline-block;padding:1px 7px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);margin:0 4px 4px 0;font-size:11.5px}
+.note{color:var(--mute);font-size:12px}
+.link-label{font-size:10.5px;fill:var(--accent);pointer-events:none}
+.node-label{font-size:10.5px;fill:var(--mute);pointer-events:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>soc-entity-<span>graph</span></h1>
+  <div class="stats" id="stats"></div>
+  <div class="stats" id="metrics" style="margin-left:auto"></div>
+</header>
+<main>
+  <aside>
+    <div class="box">
+      <h2>Correlation settings</h2>
+      <label class="row">Window scale<input id="ws" type="range" min="0.25" max="4" step="0.25"><output id="wsv"></output></label>
+      <label class="row">Hub threshold<input id="hub" type="range" min="3" max="100" step="1"><output id="hubv"></output></label>
+      <label class="row">Max incident<input id="cap" type="range" min="5" max="200" step="5"><output id="capv"></output></label>
+      <label class="toggle"><input id="iso" type="checkbox"> Keep tenants separate</label>
+      <p class="note" id="windows"></p>
+    </div>
+    <div class="box">
+      <h2>Incidents</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="tenant"><option value="">All tenants</option></select>
+        <span class="note">min alerts</span><input id="min" type="number" min="1" value="2" style="width:52px">
+      </div>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <div class="graph">
+    <svg id="svg"></svg>
+    <div class="empty" id="empty">Pick an incident on the left.<br>Circles are alerts, squares are entities, orange lines are the links that explain the incident.</div>
+    <div class="legend">
+      <span><i style="background:var(--high);border-radius:50%"></i>high</span>
+      <span><i style="background:var(--medium);border-radius:50%"></i>medium</span>
+      <span><i style="background:var(--low);border-radius:50%"></i>low</span>
+      <span><i style="background:#9aa7ba"></i>entity</span>
+      <span><i style="background:var(--hub)"></i>suppressed hub</span>
+      <span><i style="background:var(--accent);height:3px;vertical-align:3px"></i>explaining link</span>
+    </div>
+  </div>
+  <section class="detail">
+    <div class="tabs"><button id="t-ctx" class="on">Selection</button><button id="t-hubs">Hubs</button><button id="t-eval">Scores</button></div>
+    <div id="detail"><p class="note">Click an alert to see the context pack an LLM triage step would receive. Click an entity to see where it came from.</p></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api = (p, opt) => fetch(p, opt).then(r => r.json());
+const sevColor = s => ({high:'var(--high)', medium:'var(--medium)', low:'var(--low)'}[String(s).toLowerCase()] || '#9aa7ba');
+let S = null, current = null, tab = 't-ctx', lastDetail = '';
+
+function fmt(t){ return t.replace('T',' ').slice(0,16) }
+
+async function refresh(){
+  S = await api('/api/summary');
+  $('stats').innerHTML = `<span><b>${S.alerts}</b> alerts</span><span><b>${S.tenants.length}</b> tenants</span>
+    <span><b>${S.multi_alert_incidents}</b> incidents (${S.alerts_in_multi} alerts)</span>
+    <span>largest <b>${S.largest_incident}</b></span><span><b>${S.suppressed_hubs}</b> hubs suppressed</span>`;
+  $('metrics').innerHTML = S.metrics ? `<span class="metric">F1 <b>${S.metrics.ours.f1.toFixed(3)}</b></span>
+    <span class="metric">purity <b>${S.metrics.ours.purity.toFixed(3)}</b></span>
+    <span class="metric">mixed-tenant <b>${S.metrics.ours.cross_tenant_incidents}</b></span>` : '<span class="note">no ground-truth labels</span>';
+  const p = S.params;
+  $('ws').value = p.window_scale; $('wsv').textContent = p.window_scale + '×';
+  $('hub').value = p.hub_max_alerts; $('hubv').textContent = p.hub_max_alerts;
+  $('cap').value = p.max_incident_alerts; $('capv').textContent = p.max_incident_alerts;
+  $('iso').checked = p.tenant_isolation;
+  $('windows').textContent = 'Windows (h): ' + Object.entries(S.windows).map(([k,v]) => `${k} ${v}`).join(', ');
+  const sel = $('tenant'), keep = sel.value;
+  sel.innerHTML = '<option value="">All tenants</option>' + S.tenants.map(t => `<option>${esc(t)}</option>`).join('');
+  sel.value = keep;
+  await loadList();
+  if (tab !== 't-ctx') showTab(tab);
+}
+
+async function loadList(){
+  const rows = await api(`/api/incidents?min=${$('min').value || 2}&tenant=${encodeURIComponent($('tenant').value)}`);
+  rows.sort((a,b) => b.alerts - a.alerts);
+  $('list').innerHTML = rows.map(r => `<div class="inc ${r.id===current?'sel':''}" data-id="${r.id}">
+    <div class="top"><span><span class="sev" style="background:${sevColor(r.max_severity)}"></span><span class="id">${r.id}</span>
+    <span class="note"> ${esc(r.tenant)}</span></span><span class="n">${r.alerts}</span></div>
+    <div class="sub">${esc(r.titles.join(' · '))}</div>
+    <div class="sub">${fmt(r.first_seen)} → ${fmt(r.last_seen)}${r.truth_groups ? ` · truth groups ${r.truth_groups}` : ''}</div></div>`).join('')
+    || '<p class="note" style="padding:14px">No incidents match.</p>';
+  document.querySelectorAll('.inc').forEach(el => el.onclick = () => openIncident(el.dataset.id));
+  if (current && !rows.find(r => r.id === current)) { current = null; clearGraph(); }
+}
+
+function clearGraph(){ d3.select('#svg').selectAll('*').remove(); $('empty').style.display = 'flex'; }
+
+let sim = null;
+async function openIncident(id){
+  current = id;
+  document.querySelectorAll('.inc').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
+  const g = await api('/api/incident?id=' + encodeURIComponent(id));
+  draw(g);
+}
+
+function draw(data){
+  $('empty').style.display = 'none';
+  const svg = d3.select('#svg'); svg.selectAll('*').remove();
+  const box = svg.node().getBoundingClientRect(), W = box.width, H = box.height;
+  const root = svg.append('g');
+  svg.call(d3.zoom().scaleExtent([0.2, 4]).on('zoom', e => root.attr('transform', e.transform)));
+  if (sim) sim.stop();
+  const has = data.links.filter(l => l.kind === 'has'), cor = data.links.filter(l => l.kind === 'correlated');
+  sim = d3.forceSimulation(data.nodes)
+    .force('link', d3.forceLink(data.links).id(d => d.id).distance(l => l.kind === 'correlated' ? 110 : 55).strength(l => l.kind === 'correlated' ? 0.25 : 0.7))
+    .force('charge', d3.forceManyBody().strength(d => d.kind === 'alert' ? -320 : -120))
+    .force('center', d3.forceCenter(W/2, H/2)).force('collide', d3.forceCollide(18));
+  const hl = root.append('g').attr('stroke', '#3a4657').attr('stroke-width', 1).selectAll('line').data(has).join('line');
+  const cl = root.append('g').attr('stroke', 'var(--accent)').attr('stroke-width', 2.6).attr('stroke-linecap','round').selectAll('line').data(cor).join('line');
+  const cll = root.append('g').selectAll('text').data(cor).join('text').attr('class','link-label')
+    .text(l => `${l.entity_type} · ${l.gap_minutes} min`);
+  const node = root.append('g').selectAll('g').data(data.nodes).join('g').style('cursor','pointer')
+    .call(d3.drag().on('start', (e,d) => { if (!e.active) sim.alphaTarget(.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag', (e,d) => { d.fx = e.x; d.fy = e.y; }).on('end', (e,d) => { if (!e.active) sim.alphaTarget(0); }));
+  node.filter(d => d.kind === 'alert').append('circle').attr('r', 11).attr('fill', d => sevColor(d.severity)).attr('stroke', '#0f141b').attr('stroke-width', 2);
+  node.filter(d => d.kind === 'entity').append('rect').attr('x', -6).attr('y', -6).attr('width', 12).attr('height', 12).attr('rx', 2)
+    .attr('fill', d => d.hub ? 'var(--hub)' : '#9aa7ba').attr('opacity', d => d.shared > 1 ? 1 : 0.6);
+  node.append('text').attr('class','node-label').attr('x', d => d.kind === 'alert' ? 15 : 10).attr('y', 4)
+    .text(d => { const s = d.kind === 'alert' ? d.label : `${d.etype}: ${d.label}`; return s.length > 34 ? s.slice(0,32) + '…' : s; });
+  node.append('title').text(d => d.kind === 'alert' ? `${d.label}\n${d.time}\n${d.source}` : `${d.etype}: ${d.label}`);
+  node.on('click', (e, d) => { e.stopPropagation(); d.kind === 'alert' ? showAlert(d) : showEntity(d, data); });
+  sim.on('tick', () => {
+    hl.attr('x1', d => d.source.x).attr('y1', d => d.source.y).attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+    cl.attr('x1', d => d.source.x).attr('y1', d => d.source.y).attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+    cll.attr('x', d => (d.source.x + d.target.x)/2 + 4).attr('y', d => (d.source.y + d.target.y)/2 - 4);
+    node.attr('transform', d => `translate(${d.x},${d.y})`);
+  });
+}
+
+async function showAlert(d){
+  setTab('t-ctx');
+  const p = await api(`/api/context?alert=${encodeURIComponent(d.alert_id)}&tenant=${encodeURIComponent(d.tenant)}`);
+  if (p.error) { $('detail').innerHTML = `<p class="note">${esc(p.error)}</p>`; return; }
+  const a = p.alert;
+  lastDetail = `<h2>Alert</h2><div class="kv"><div>Title</div><div><b>${esc(a.title)}</b></div><div>Id</div><div><code>${esc(a.alert_id)}</code></div>
+    <div>Tenant</div><div>${esc(a.tenant)}</div><div>Time</div><div>${esc(fmt(a.time))}</div><div>Severity</div><div>${esc(a.severity)}</div>
+    <div>Source</div><div>${esc(a.source)}</div><div>Techniques</div><div>${a.techniques.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+    ${d.truth ? `<div>Truth</div><div><code>${esc(d.truth)}</code></div>` : ''}</div>
+    <h2>Entities (with source field)</h2>
+    ${p.entities.map(e => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div><b>${esc(e.type)}</b> <span class="note">in ${e.alerts_in_incident_with_entity} alert(s) of this incident</span>${e.suppressed_as_hub ? ' <span class="chip">hub, not used for links</span>' : ''}</div>
+      <div><code>${esc(e.value)}</code></div><div class="note">${esc(e.from_field)}</div></div>`).join('')}
+    <h2 style="margin-top:14px">Directly linked alerts</h2>
+    ${p.directly_linked_alerts.length ? `<table><tr><th>Alert</th><th>Linked by</th><th>Gap</th></tr>${p.directly_linked_alerts.map(r => `<tr><td>${esc(r.title)}<br><span class="note">${esc(r.alert_id)}</span></td><td>${esc(r.linked_by.type)}<br><code>${esc(r.linked_by.value)}</code></td><td>${r.gap_minutes} min</td></tr>`).join('')}</table>` : '<p class="note">None: this alert stands alone.</p>'}
+    <h2 style="margin-top:14px">Evidence count: ${p.evidence_count}</h2>
+    <details><summary class="note">Context pack JSON (what an LLM would receive)</summary><pre>${esc(JSON.stringify(p, null, 1))}</pre></details>`;
+  $('detail').innerHTML = lastDetail;
+}
+
+function showEntity(d, data){
+  setTab('t-ctx');
+  const uses = data.links.filter(l => l.kind === 'has' && (l.target.id || l.target) === d.id);
+  lastDetail = `<h2>Entity</h2><div class="kv"><div>Type</div><div>${esc(d.etype)}</div><div>Value</div><div><code>${esc(d.label)}</code></div>
+    <div>In incident</div><div>${d.shared} alert(s)</div><div>Hub</div><div>${d.hub ? 'yes: too common to link alerts' : 'no'}</div></div>
+    <h2>Seen in</h2><table><tr><th>Alert</th><th>Role</th><th>Field</th></tr>${uses.map(l => `<tr><td>${esc((l.source.label || l.source))}</td><td>${esc(l.role)}</td><td class="note">${esc(l.field)}</td></tr>`).join('')}</table>`;
+  $('detail').innerHTML = lastDetail;
+}
+
+function setTab(id){ tab = id; ['t-ctx','t-hubs','t-eval'].forEach(t => $(t).classList.toggle('on', t === id)); }
+async function showTab(id){
+  setTab(id);
+  if (id === 't-ctx') { $('detail').innerHTML = lastDetail || '<p class="note">Click an alert or entity in the graph.</p>'; return; }
+  if (id === 't-hubs') {
+    const h = await api('/api/hubs');
+    $('detail').innerHTML = `<h2>Suppressed hubs (${h.length})</h2><p class="note">Entities seen in more than ${S.params.hub_max_alerts} alerts. They link nothing.</p>
+      <table><tr><th>Type</th><th>Value</th><th>Tenant</th><th>Alerts</th></tr>${h.map(x => `<tr><td>${esc(x.type)}</td><td><code>${esc(x.entity.length > 28 ? x.entity.slice(0,26) + '…' : x.entity)}</code></td><td>${esc(x.tenant)}</td><td>${x.alerts}</td></tr>`).join('')}</table>`;
+    return;
+  }
+  if (!S.metrics) { $('detail').innerHTML = '<p class="note">Scores need ground-truth labels (synthetic data or AIT-ADS).</p>'; return; }
+  const m = S.metrics, row = (n, r) => `<tr><td>${n}</td><td>${r.f1.toFixed(3)}</td><td>${r.precision.toFixed(3)}</td><td>${r.recall.toFixed(3)}</td><td>${r.purity.toFixed(3)}</td><td>${r.largest_incident}</td><td>${r.cross_tenant_incidents}</td></tr>`;
+  $('detail').innerHTML = `<h2>Scores at current settings</h2><table><tr><th>Method</th><th>F1</th><th>Prec.</th><th>Rec.</th><th>Purity</th><th>Max</th><th>Mixed</th></tr>
+    ${row('<b>ours</b>', m.ours)}${row('time only', m.time_only)}${row('any shared entity', m.any_shared_entity)}</table>
+    <p class="note">Pairwise scores over alerts placed in the same incident. Move the sliders and watch these change; turn off "Keep tenants separate" to see mixed-tenant incidents appear.</p>`;
+}
+
+let timer = null;
+function push(){
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    await api('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({window_scale: +$('ws').value, hub_max_alerts: +$('hub').value, max_incident_alerts: +$('cap').value, tenant_isolation: $('iso').checked})});
+    current = null; clearGraph(); await refresh();
+  }, 250);
+}
+['ws','hub','cap'].forEach(id => $(id).oninput = () => { $(id + 'v').textContent = $(id).value + (id === 'ws' ? '×' : ''); push(); });
+$('iso').onchange = push;
+$('tenant').onchange = loadList; $('min').onchange = loadList;
+$('t-ctx').onclick = () => showTab('t-ctx'); $('t-hubs').onclick = () => showTab('t-hubs'); $('t-eval').onclick = () => showTab('t-eval');
+if (!window.d3) { document.body.innerHTML = '<p style="padding:40px">d3 failed to load from /static/d3.min.js. Reinstall the package and restart entgraph serve.</p>'; }
+else refresh();
+</script>
+</body>
+</html>

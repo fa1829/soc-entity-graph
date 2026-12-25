@@ -70,6 +70,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--profile", default="realistic", choices=["realistic", "dense"])
     s.add_argument("-o", "--out", help="write full results as JSON")
 
+    s = sub.add_parser("serve", help="local web interface on http://127.0.0.1:8765")
+    s.add_argument("input", nargs="?", help="alerts file; default is fresh synthetic data")
+    s.add_argument("--format", default="auto"); s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--host", default="127.0.0.1", help="keep 127.0.0.1 unless you mean to expose it")
+
     s = sub.add_parser("fetch", help="pull alerts_v2 from Microsoft Graph (needs app registration)")
     s.add_argument("out"); s.add_argument("--since", help="ISO time, e.g. 2026-12-01T00:00:00Z")
 
@@ -93,6 +98,22 @@ def main(argv: list[str] | None = None) -> int:
         items = list(iter_alerts(token, a.since))
         dump(items, a.out)
         print(f"wrote {len(items)} alerts to {a.out}")
+        return 0
+
+    if a.cmd == "serve":
+        from .ingest import from_graph_alert
+        from .server import App, serve
+        if a.input:
+            alerts, src = load(a.input, a.format), a.input
+        else:
+            alerts, src = [from_graph_alert(x) for x in generate(seed=7)["value"]], "synthetic (seed 7)"
+        httpd = serve(App(alerts, settings, src), a.host, a.port)
+        print(f"soc-entity-graph: {len(alerts)} alerts from {src}")
+        print(f"open http://{a.host}:{a.port}  (Ctrl+C to stop)")
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
         return 0
 
     if a.cmd == "eval":

@@ -15,10 +15,21 @@ Commercial XDR products correlate alerts into incidents, but the logic is closed
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q            # 33 tests, about 2 s
+pytest -q            # 34 tests, about 2 s
 ```
 
 Python 3.10 or later. Dependencies: networkx and PyYAML.
+
+## Local web interface
+
+```bash
+entgraph serve                    # fresh synthetic data
+entgraph serve alerts.json        # your own alerts
+```
+
+Open http://127.0.0.1:8765. The left panel lists incidents and holds the correlation settings (window scale, hub threshold, size cap, tenant separation); moving a slider re-runs the correlation. The centre shows the selected incident as a graph: circles are alerts coloured by severity, squares are entities, orange lines are the links that explain the incident, labelled with the entity type and time gap. Clicking an alert shows its context pack, the JSON an LLM triage step would receive. The Scores tab compares the method with the two baselines when the data has ground-truth labels.
+
+The server binds to 127.0.0.1 only and d3 is bundled (ISC licence, `src/entgraph/web/d3-LICENSE.txt`), so it works offline and no alert data leaves the machine. It is a single-user research tool with no authentication; do not expose it with `--host 0.0.0.0`.
 
 ## Quick start
 
@@ -29,6 +40,7 @@ entgraph incidents data.json -o incidents.json # incidents with their explaining
 entgraph context data.json da000123 --tenant tenant-a   # LLM context pack for one alert
 entgraph export data.json kql -o graph.kql     # also: opengraph, cypher, graphml, html
 entgraph eval --sweep                          # baselines, ablations, parameter grid
+entgraph serve data.json                       # web interface
 ```
 
 Real Microsoft tenant (application permission `SecurityAlert.Read.All`, admin consent):
@@ -92,8 +104,9 @@ src/entgraph/
   synth.py            labelled multi-tenant generator
   metrics.py          pairwise P/R/F1, purity, ARI
   evaluate.py         baselines, ablations, sweep
+  server.py, web/     local web interface (standard library server, bundled d3)
 config/default.yaml   windows, priorities, hub and size limits
-tests/                33 pytest tests
+tests/                34 pytest tests
 ```
 
 ## Related work

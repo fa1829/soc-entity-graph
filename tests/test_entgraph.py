@@ -303,3 +303,43 @@ def test_config_file(tmp_path):
     p.write_text("rules:\n  ip: {window_hours: 1}\nhub_max_alerts: 3\ntenant_isolation: false\n")
     s = Settings.load(str(p))
     assert s.rules[EntityType.IP].window_hours == 1 and s.hub_max_alerts == 3 and not s.tenant_isolation
+
+
+# --------------------------------------------------------------- web server
+
+def test_web_server_api():
+    import threading
+    import urllib.request
+    from entgraph.server import App, serve
+    al = [from_graph_alert(a) for a in generate(seed=6, tenants=2)["value"]]
+    httpd = serve(App(al, source="test"), "127.0.0.1", 0)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{port}"
+    get = lambda p: json.loads(urllib.request.urlopen(base + p).read())
+    try:
+        page = urllib.request.urlopen(base + "/").read().decode()
+        assert "soc-entity-" in page and "/static/d3.min.js" in page
+        assert b"d3js.org" in urllib.request.urlopen(base + "/static/d3.min.js").read(200)
+        s = get("/api/summary")
+        assert s["alerts"] == len(al) and s["labelled"] and "ours" in s["metrics"]
+        incs = get("/api/incidents?min=2")
+        assert incs
+        g = get("/api/incident?id=" + incs[0]["id"])
+        ids = {n["id"] for n in g["nodes"]}
+        assert all(l["source"] in ids and l["target"] in ids for l in g["links"])
+        a = next(n for n in g["nodes"] if n["kind"] == "alert")
+        assert get(f"/api/context?alert={a['alert_id']}&tenant={a['tenant']}")["alert"]["alert_id"] == a["alert_id"]
+        assert isinstance(get("/api/hubs"), list)
+        req = urllib.request.Request(base + "/api/settings", data=json.dumps({"tenant_isolation": False,
+                                     "hub_max_alerts": 10**9}).encode(), method="POST")
+        s2 = json.loads(urllib.request.urlopen(req).read())
+        assert s2["params"]["tenant_isolation"] is False and s2["metrics"]["ours"]["cross_tenant_incidents"] >= 0
+        assert s2["params"]["hub_max_alerts"] == 100000          # clamped
+        try:
+            urllib.request.urlopen(base + "/api/incident?id=nope")
+            raise AssertionError("expected 400")
+        except urllib.error.HTTPError as e:
+            assert e.code == 400
+    finally:
+        httpd.shutdown()
