@@ -12,6 +12,9 @@ Commercial XDR products correlate alerts into incidents, but the logic is closed
 
 ## Install
 
+On Windows, see [docs/WSL.md](docs/WSL.md) for a step-by-step WSL guide.
+
+
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
@@ -26,6 +29,8 @@ Python 3.10 or later. Dependencies: networkx and PyYAML.
 entgraph serve                    # fresh synthetic data
 entgraph serve alerts.json        # your own alerts
 ```
+
+![Web interface](docs/web-ui.jpg)
 
 Open http://127.0.0.1:8765. The left panel lists incidents and holds the correlation settings (window scale, hub threshold, size cap, tenant separation); moving a slider re-runs the correlation. The centre shows the selected incident as a graph: circles are alerts coloured by severity, squares are entities, orange lines are the links that explain the incident, labelled with the entity type and time gap. Clicking an alert shows its context pack, the JSON an LLM triage step would receive. The Scores tab compares the method with the two baselines when the data has ground-truth labels.
 
