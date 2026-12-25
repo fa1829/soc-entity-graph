@@ -149,6 +149,8 @@ function clearGraph(){ d3.select('#svg').selectAll('*').remove(); $('empty').sty
 let sim = null;
 async function openIncident(id){
   current = id;
+  lastDetail = '';
+  if (tab === 't-ctx') $('detail').innerHTML = '<p class="note">Click an alert or entity in the graph.</p>';
   document.querySelectorAll('.inc').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
   const g = await api('/api/incident?id=' + encodeURIComponent(id));
   draw(g);
