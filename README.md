@@ -18,7 +18,7 @@ On Windows, see [docs/WSL.md](docs/WSL.md) for a step-by-step WSL guide.
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q            # 34 tests, about 2 s
+pytest -q            # 35 tests, about 2 s
 ```
 
 Python 3.10 or later. Dependencies: networkx and PyYAML.
@@ -30,9 +30,11 @@ entgraph serve                    # fresh synthetic data
 entgraph serve alerts.json        # your own alerts
 ```
 
-![Web interface](docs/web-ui.jpg)
+![Web interface](docs/screenshots/02-alert-context.png)
 
 Open http://127.0.0.1:8765. The left panel lists incidents and holds the correlation settings (window scale, hub threshold, size cap, tenant separation); moving a slider re-runs the correlation. The centre shows the selected incident as a graph: circles are alerts coloured by severity, squares are entities, orange lines are the links that explain the incident, labelled with the entity type and time gap. Clicking an alert shows its context pack, the JSON an LLM triage step would receive. The Scores tab compares the method with the two baselines when the data has ground-truth labels.
+
+[docs/USAGE.md](docs/USAGE.md) walks through the interface with screenshots: how an analyst reads an incident and checks its links, how to spot two attacks joined into one, what the settings change, and how to feed the context pack to an LLM.
 
 The server binds to 127.0.0.1 only and d3 is bundled (ISC licence, `src/entgraph/web/d3-LICENSE.txt`), so it works offline and no alert data leaves the machine. It is a single-user research tool with no authentication; do not expose it with `--host 0.0.0.0`.
 
@@ -46,7 +48,13 @@ entgraph context data.json da000123 --tenant tenant-a   # LLM context pack for o
 entgraph export data.json kql -o graph.kql     # also: opengraph, cypher, graphml, html
 entgraph eval --sweep                          # baselines, ablations, parameter grid
 entgraph serve data.json                       # web interface
+entgraph triage data.json da000123 --tenant tenant-a           # LLM prompt for one alert
+entgraph triage data.json da000123 --tenant tenant-a --ollama llama3.1:8b   # ask a local model, check the answer
 ```
+
+## LLM triage
+
+`entgraph triage` builds a prompt from an alert's context pack and checks the model's JSON answer: every cited alert id and entity must exist in the pack, every reason must cite an alert, and a "malicious" verdict needs at least one linked alert. Any failure, a `needs_review` verdict or low confidence routes the alert to a human. The check catches invented evidence; it cannot tell whether real evidence supports the conclusion. Details in [docs/USAGE.md](docs/USAGE.md#2-for-llm-triage).
 
 Real Microsoft tenant (application permission `SecurityAlert.Read.All`, admin consent):
 
@@ -105,13 +113,15 @@ src/entgraph/
   graph.py            bipartite alert-entity graph (networkx)
   correlate.py        correlation and the two baselines
   context.py          LLM context packs with provenance
+  triage.py           LLM prompt, answer check, local Ollama call
   export/             KQL, OpenGraph, Cypher, GraphML, HTML
   synth.py            labelled multi-tenant generator
   metrics.py          pairwise P/R/F1, purity, ARI
   evaluate.py         baselines, ablations, sweep
   server.py, web/     local web interface (standard library server, bundled d3)
+docs/                usage guide, WSL guide, screenshots, evaluation output
 config/default.yaml   windows, priorities, hub and size limits
-tests/                34 pytest tests
+tests/                35 pytest tests
 ```
 
 ## Related work

@@ -343,3 +343,35 @@ def test_web_server_api():
             assert e.code == 400
     finally:
         httpd.shutdown()
+
+
+# ------------------------------------------------------------ triage checks
+
+def test_triage_prompt_and_answer_checks(tmp_path):
+    from entgraph.triage import build_prompt, check_answer
+    al = [from_graph_alert(a) for a in generate(seed=1)["value"]]
+    r = correlate(al)
+    inc = max(r.incidents, key=lambda i: len(i.alert_idx))
+    a = al[inc.alert_idx[0]]
+    pack = context_pack(al, r, a.id, a.tenant)
+    prompt = build_prompt(pack)
+    assert a.id in prompt and '"verdict"' in prompt
+    other = pack["directly_linked_alerts"][0]
+    good = {"verdict": "malicious", "confidence": "high", "reasons": [
+        {"claim": "Same account as a linked alert", "alert_ids": [a.id, other["alert_id"]],
+         "entities": [other["linked_by"]["value"]]}], "next_steps": ["reset password"]}
+    assert check_answer(pack, good) == {"ok": True, "route_to_human": False, "problems": []}
+    bad = {"verdict": "malicious", "confidence": "high", "reasons": [
+        {"claim": "x", "alert_ids": ["da999999"], "entities": ["made-up.example"]}]}
+    rep = check_answer(pack, bad)
+    assert not rep["ok"] and rep["route_to_human"] and len(rep["problems"]) == 2
+    assert check_answer(pack, "not json")["route_to_human"]
+    assert check_answer(pack, {"verdict": "needs_review", "reasons": good["reasons"]})["route_to_human"]
+    lonely = dict(pack, evidence_count=0)
+    assert any("evidence count 0" in p for p in check_answer(lonely, good)["problems"])
+    # CLI: prompt mode, then answer-check mode
+    data = tmp_path / "s.json"
+    data.write_text(json.dumps(generate(seed=1)))
+    assert main(["triage", str(data), a.id, "--tenant", a.tenant]) == 0
+    ans = tmp_path / "a.json"; ans.write_text(json.dumps(bad))
+    assert main(["triage", str(data), a.id, "--tenant", a.tenant, "--answer", str(ans)]) == 3

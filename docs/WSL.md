@@ -30,7 +30,7 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-Expected: `34 passed`.
+Expected: `35 passed`.
 
 ## 3. Try the command line
 

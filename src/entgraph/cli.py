@@ -59,6 +59,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("input"); s.add_argument("alert_id"); s.add_argument("--tenant")
     s.add_argument("--format", default="auto")
 
+    s = sub.add_parser("triage", help="LLM triage prompt for one alert, and a check of the model's answer")
+    s.add_argument("input"); s.add_argument("alert_id"); s.add_argument("--tenant")
+    s.add_argument("--format", default="auto")
+    s.add_argument("--answer", help="check a saved model answer (JSON file) instead of printing the prompt")
+    s.add_argument("--ollama", metavar="MODEL", help="send the prompt to a local Ollama model and check its answer")
+
     s = sub.add_parser("export", help="export to kql | opengraph | cypher | graphml | html")
     s.add_argument("input"); s.add_argument("target", choices=["kql", "opengraph", "cypher", "graphml", "html"])
     s.add_argument("-o", "--out", required=True); s.add_argument("--format", default="auto")
@@ -160,6 +166,26 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "context":
         print(json.dumps(context_pack(alerts, res, a.alert_id, a.tenant), indent=1))
         return 0
+
+    if a.cmd == "triage":
+        from .triage import ask_ollama, build_prompt, check_answer
+        pack = context_pack(alerts, res, a.alert_id, a.tenant)
+        prompt = build_prompt(pack)
+        if a.answer:
+            with open(a.answer, encoding="utf-8") as fh:
+                reply = fh.read()
+        elif a.ollama:
+            reply = ask_ollama(prompt, a.ollama)
+        else:
+            print(prompt)
+            return 0
+        report = check_answer(pack, reply)
+        try:
+            parsed = json.loads(reply)
+        except json.JSONDecodeError:
+            parsed = reply
+        print(json.dumps({"answer": parsed, "check": report}, indent=1))
+        return 0 if report["ok"] else 3
 
     if a.cmd == "export":
         if a.target == "graphml":
