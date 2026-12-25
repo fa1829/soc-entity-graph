@@ -1,0 +1,69 @@
+# Default correlation settings. Windows are in hours; higher priority wins.
+# Hand-picked starting values; sweep them on your own labelled alerts.
+rules:
+  mail_message:
+    window_hours: 72
+    priority: 10
+    enabled: true
+  file_hash:
+    window_hours: 72
+    priority: 9
+    enabled: true
+  url:
+    window_hours: 48
+    priority: 8
+    enabled: true
+  account:
+    window_hours: 24
+    priority: 7
+    enabled: true
+  mailbox:
+    window_hours: 24
+    priority: 7
+    enabled: true
+  host:
+    window_hours: 24
+    priority: 6
+    enabled: true
+  cloud_resource:
+    window_hours: 24
+    priority: 6
+    enabled: true
+  domain:
+    window_hours: 24
+    priority: 5
+    enabled: true
+  ip:
+    window_hours: 8
+    priority: 4
+    enabled: true
+  cloud_app:
+    window_hours: 8
+    priority: 3
+    enabled: true
+  process:
+    window_hours: 4
+    priority: 2
+    enabled: true
+  file_name:
+    window_hours: 4
+    priority: 1
+    enabled: false
+  other:
+    window_hours: 1
+    priority: 0
+    enabled: false
+hub_max_alerts: 15
+never_link:
+- 0.0.0.0
+- 127.0.0.1
+- ::1
+- cmd.exe
+- explorer.exe
+- localhost
+- powershell.exe
+- svchost.exe
+- system
+private_ip_window_hours: 2.0
+max_incident_alerts: 50
+tenant_isolation: true
